@@ -16,7 +16,20 @@
   .card{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,.06),0 8px 24px -12px rgba(15,23,42,.12)}
   .badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
   .stripe{border-left:5px solid}
-  .modal-bg{background:rgba(15,23,42,.6);backdrop-filter:blur(3px)}
+  #modal{width:100%;height:100%;max-width:none;max-height:none;background:transparent;color:inherit;padding:0}
+  #modal::backdrop{background:rgba(15,23,42,.6);backdrop-filter:blur(3px)}
+  :focus-visible{outline:3px solid #0369a1;outline-offset:3px}
+  .coach-days{display:grid;gap:.75rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .runline{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem}
+  .runline li{display:flex;flex-direction:column;gap:.35rem;padding:.75rem;border-radius:.75rem;overflow-wrap:anywhere}
+  .runline summary::after{content:' ▾'} .runline details[open] summary::after{content:' ▴'}
+  @media(max-width:900px){
+    .runline{grid-template-columns:1fr;gap:.25rem}
+    .runline li{display:grid;grid-template-columns:3rem minmax(0,1fr) auto;align-items:baseline;padding:.625rem}
+    .runline details{grid-column:2/-1}
+  }
+  @media(max-width:650px){.coach-days{grid-template-columns:minmax(0,1fr)}}
+  @media(prefers-reduced-motion:reduce){.pulse,.fade-in{animation:none!important}}
   #map{height:300px;border-radius:12px;z-index:0}
   .scrollbar-thin::-webkit-scrollbar{height:6px;width:6px}.scrollbar-thin::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
   details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}
@@ -50,8 +63,8 @@
     </div>
     <nav class="mt-4 flex gap-2 overflow-x-auto scrollbar-thin pb-1" id="tabs">
       <button data-tab="overview" class="tab-btn active whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">總覽</button>
-      <button data-tab="plan" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">訓練課表 (8 週)</button>
-      <button data-tab="history" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">訓練紀錄 (20)</button>
+      <button data-tab="plan" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">訓練課表</button>
+      <button data-tab="history" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">訓練紀錄</button>
       <button data-tab="weekly" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">週統計</button>
       <button data-tab="races" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">賽事 🏁</button>
       <button data-tab="tech" class="tab-btn whitespace-nowrap px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">技術分析</button>
@@ -80,9 +93,9 @@
   <section id="tab-method" class="tab hidden space-y-6"></section>
 </main>
 
-<div id="modal" class="hidden fixed inset-0 z-50 modal-bg overflow-y-auto" onclick="if(event.target===this)closeModal()">
-  <div class="max-w-5xl mx-auto my-6 bg-white rounded-2xl shadow-2xl p-5 md:p-7 fade-in" id="modal-body"></div>
-</div>
+<dialog id="modal" aria-labelledby="workout-heading" class="overflow-y-auto" onclick="if(event.target===this)closeModal()" oncancel="closeModal()">
+  <div class="max-w-5xl mx-auto my-6 bg-white rounded-2xl shadow-2xl p-4 md:p-7 fade-in" id="modal-body"></div>
+</dialog>
 
 <footer class="text-center text-xs text-slate-400 py-8">Louis Tsai · Run Training 2026-2027 · 資料來源：COROS (MCP) · 配速系統：Daniels VDOT · 訓練哲學：Hansons / 挪威式閾值 / 80-20 · 由 AI 教練自動生成與維護</footer>
 
@@ -93,7 +106,7 @@ const $$ = (s, el=document) => [...el.querySelectorAll(s)];
 let D = null; const charts = {}; let map = null;
 const TYPE_LABEL = {recovery:"恢復跑", easy:"輕鬆跑", long:"長距離", progression:"漸速長跑", tempo:"閾值/節奏", interval:"間歇", race:"比賽/測驗", strides:"短程", rest:"休息", other:"其他"};
 const TYPE_COLOR = {recovery:"#94a3b8", easy:"#22c55e", long:"#3b82f6", progression:"#6366f1", tempo:"#f97316", interval:"#ef4444", race:"#a855f7", strides:"#cbd5e1", rest:"#e2e8f0", other:"#cbd5e1"};
-const STATUS = {hit:["✅ 已完成","bg-emerald-100 text-emerald-700"], partial:["🟡 部分達成","bg-amber-100 text-amber-700"], over:["🟡 超出課表","bg-amber-100 text-amber-700"], diff:["🔁 內容不同","bg-sky-100 text-sky-700"], missed:["❌ 未執行","bg-rose-100 text-rose-700"], rest_ok:["✔ 休息","bg-slate-100 text-slate-500"], today:["📍 今天","bg-orange-500 text-white pulse"], today_done:["📍 今天 ✅","bg-emerald-500 text-white"], upcoming:["",""]};
+const STATUS = {hit:["類型與跑量相符","bg-emerald-100 text-emerald-700"], partial:["🟡 部分達成","bg-amber-100 text-amber-700"], over:["🟡 超出課表","bg-amber-100 text-amber-700"], diff:["🔁 內容不同","bg-sky-100 text-sky-700"], missed:["❌ 未執行","bg-rose-100 text-rose-700"], rest_ok:["✔ 休息","bg-slate-100 text-slate-500"], today:["📍 今天","bg-orange-500 text-white pulse"], today_done:["📍 今天 ✅","bg-emerald-500 text-white"], upcoming:["",""], unknown:["無紀錄","bg-slate-100 text-slate-600"]};
 const fmtPace = s => (s==null||!isFinite(s)||s<=0) ? "-" : `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,"0")}`;
 const fmtTime = s => { if(s==null) return "-"; s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return h? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`; };
 const stars = n => '<span class="star">'+"★".repeat(n)+'</span><span class="text-slate-300">'+"★".repeat(5-n)+'</span>';
@@ -130,7 +143,8 @@ function renderAll(){
   $("#goal-label").textContent = `目前目標賽事 · ${D.race.name} ${D.race.date.replace(/-/g,"/")} · A ${D.race.goal_A} / B ${D.race.goal_B}`;
   $("#synced").textContent = D.last_sync_at || D.generated_at;
   $("#schedule-note").textContent = D.sync_schedule || "";
-  $("#countdown").textContent = `距離比賽 ${D.race.days_left} 天`;
+  const daysLeft = dayNum(D.race.date)-dayNum(taipeiDate());
+  $("#countdown").textContent = daysLeft>0 ? `距離比賽 ${daysLeft} 天` : daysLeft===0 ? "比賽日" : "目標賽事已過";
   if(D.notify && D.notify.length){ $("#notify").classList.remove("hidden"); $("#notify").innerHTML = `<div class="card p-4 border-l-4 border-emerald-500 flex items-start gap-3"><div class="text-2xl">🆕</div><div><div class="font-bold">已更新訓練 (${D.generated_at})</div><div class="text-sm text-slate-600">新增 ${D.notify.length} 筆：${D.notify.map(n=>esc(n)).join("、")}。課表已依最新數據重新計算。</div></div></div>`; }
   renderOverview(); renderPlan(); renderHistory(); renderWeekly(); renderWellness(); renderMethod(); renderTech(); renderCalc(); renderChat(); renderRaces();
   renderLockState(); renderFormTab();
@@ -138,37 +152,90 @@ function renderAll(){
 }
 
 // ------------------------------------------------------------ overview
+const taipeiDate = () => new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Taipei"});
+const shortDate = date => date.slice(5).replace("-","/");
+const recorded = d => d.actual?.length || d.actual_km>0 || ["today_done","hit","over","partial","diff"].includes(d.status);
+
+function coachView(){
+  const today = taipeiDate();
+  const weeks = D.plan?.weeks || [];
+  const current = weeks.find(w=>w.days.some(d=>d.date===today));
+  const days = weeks.flatMap(w=>w.days).sort((a,b)=>a.date.localeCompare(b.date));
+  const now = days.find(d=>d.date===today), next = days.find(d=>d.date>today);
+  const stale = D.generated_at?.slice(0,10)!==today;
+  return {today,weeks,current,now,next,stale,warning:recentFeedback(today)};
+}
+
+// Derive a display-only decision. Never rewrite a saved workout or its published plan.
+function decision(day, view){
+  const past = day.date<view.today, today = day.date===view.today;
+  const done = recorded(day), frozen = past || done || ["rest_ok","missed","unknown"].includes(day.status);
+  const pause = !frozen && view.warning && (today || day.date===view.next?.date);
+  let status = day.status;
+  if(past && status==="today_done") status="hit";
+  if(past && ["upcoming","today"].includes(status)) status=done?"hit":"unknown";
+  if(today && !frozen) status="today";
+  if(today && done && ["today","upcoming"].includes(status)) status="today_done";
+  const title = pause ? "休息，暫停跑步" : (day.session?.title || day.title || TYPE_LABEL[day.type] || "無課表");
+  const reason = pause ? view.warning : (view.stale && ["today","upcoming"].includes(day.status) ? "" : day.reason);
+  return {frozen,pause,title,reason,status};
+}
+
+function timelineHTML(view){
+  const entries = D.plan?.timeline;
+  if(!entries?.length) return "";
+  return `<section class="card p-4 md:p-5">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3"><h2 class="font-black text-lg">七日訓練軌跡</h2><span class="text-xs text-slate-600">${shortDate(entries[0].date)} 至 ${shortDate(entries.at(-1).date)} · 依同步時的課表</span></div>
+    <ol class="runline text-sm">${entries.map(d=>{
+      const {status,pause,title,reason} = decision(d,view);
+      const today = d.date===view.today;
+      const label = pause ? "本機調整" : status==="unknown" ? (d.actual_km>0?"實跑":"未排課") : STATUS[status]?.[0] || (d.type==="rest"?"預定休息":"預定");
+      return `<li class="${today?"bg-slate-900 text-white":"bg-slate-50"}" ${today?'aria-current="date"':""}>
+        <time class="text-xs font-bold ${today?"text-orange-300":"text-slate-600"}" datetime="${d.date}">${shortDate(d.date)}${today?" 今天":""}</time>
+        <b>${esc(title)}</b><span class="text-xs ${today?"text-slate-200":"text-slate-600"}">${label}${d.actual_km>0?` · ${d.actual_km} km`:""}</span>
+        ${reason?`<details class="text-xs"><summary class="font-bold py-1 ${today?"text-orange-300":"text-sky-800"}">原因</summary><p class="leading-relaxed">${esc(reason)}</p></details>`:""}
+      </li>`;
+    }).join("")}</ol></section>`;
+}
+
 function renderOverview(){
-  const a = D.athlete, r = D.race, p = D.plan;
-  const cur = p.weeks[0];
-  const todayStr = new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Taipei"});
-  const todayDay = cur.days.find(x=>x.date===todayStr) || cur.days[0];
-  const nextDay = cur.days.find(x=>x.date>todayStr && x.session.type!=="rest") || (p.weeks[1]||cur).days.find(x=>x.session.type!=="rest");
+  const a = D.athlete, r = D.race, p = D.plan || {};
+  const view = coachView(), cur = view.current;
+  const latestRuns = D.workouts.filter(w=>w.date===D.workouts[0].date && w.type!=="strides");
+  const last = latestRuns.find(w=>w.planned) || latestRuns[0] || D.workouts[0];
   const kpi = (label, val, sub, color="text-slate-900") => `<div class="card p-4"><div class="text-xs text-slate-500 font-bold">${label}</div><div class="text-2xl font-black ${color} mt-1">${val}</div><div class="text-xs text-slate-500 mt-1">${sub||""}</div></div>`;
   $("#tab-overview").innerHTML = `
+  <section>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="text-xl font-black">教練決策 <span class="text-sm font-medium text-slate-600">${shortDate(view.today)} · 台北時間</span></h2>
+      ${last?workoutButton(last,`${shortDate(last.date)} 最近一跑 · ${feedbackFor(last)?"查看回饋":"填寫跑後回饋"}`,"latest-run"):""}
+    </div>
+    ${view.stale?`<p class="mb-3 text-sm text-amber-900 bg-amber-50 rounded-xl p-3">資料更新於 ${esc(D.generated_at)}，尚未同步今天的狀態。課表僅供參考。</p>`:""}
+    ${view.warning?`<p class="mb-3 text-sm text-rose-900 bg-rose-50 rounded-xl p-3"><b>本機回饋優先</b> · ${esc(view.warning)}</p>`:""}
+    <div class="coach-days">
+      ${view.now?dayCard(view.now,view,"今天"):`<div class="card p-5"><b>今天沒有課表</b><p class="mt-1 text-sm text-slate-600">同步後再確認今天的安排，過去的課表不會移到今天。</p></div>`}
+      ${view.next?dayCard(view.next,view,"下一天的安排"):`<div class="card p-5 text-slate-600">尚無後續安排</div>`}
+    </div>
+  </section>
+  ${timelineHTML(view)}
+  ${p.progress?.length?`<section class="card p-5"><h2 class="font-black text-lg mb-3">訓練進展</h2><dl class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">${p.progress.map(item=>`<div><dt class="text-sky-800 font-bold text-sm">${esc(item.label)}</dt><dd class="text-sm leading-relaxed text-slate-700 mt-1">${esc(item.text)}</dd></div>`).join("")}</dl></section>`:""}
   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
     ${kpi("目標 A", r.goal_A, `配速 ${r.goal_A_pace}/km · 需 VDOT ${r.goal_A_vdot}`, "text-orange-600")}
     ${kpi("目標 B (底線)", r.goal_B, `配速 ${r.goal_B_pace}/km · 需 VDOT ${r.goal_B_vdot}`, "text-amber-600")}
     ${kpi("目前 VDOT", a.vdot, `推估半馬 ${a.pred_hm}${a.coros_hm_pred? " · COROS 預測 "+a.coros_hm_pred:""}`, "text-sky-700")}
-    ${kpi("與目標差距", `${a.gap_B>0?"+":""}${a.gap_B} / ${a.gap_A>0?"+":""}${a.gap_A}`, "VDOT：破 90 / 破 87", a.gap_B<=0.3?"text-emerald-600":"text-rose-600")}
-    ${kpi("本週跑量", `${cur.actual_km} <span class="text-base text-slate-400">/ ${cur.target_km} km</span>`, `${cur.phase} · 計畫 ${cur.planned_km} km`)}
-    ${kpi("急慢性負荷比 ACWR", p.acwr??"-", p.acwr==null?"資料不足": p.acwr>1.4?"⚠️ 偏高，注意降載": p.acwr<0.8?"偏低（恢復/減量中）":"✅ 安全區 0.8–1.3", p.acwr>1.4?"text-rose-600":"text-emerald-600")}
+    ${kpi("與目標差距", `${a.gap_B>0?"+":""}${a.gap_B} / ${a.gap_A>0?"+":""}${a.gap_A}`, "VDOT：目標 B / 目標 A", a.gap_B<=0.3?"text-emerald-600":"text-rose-600")}
+    ${kpi("本週跑量",cur?`${cur.actual_km??0} <span class="text-base text-slate-500">/ ${cur.target_km??"-"} km</span>`:"-",cur?`${esc(cur.phase)} · 原計畫 ${cur.planned_km??"-"} km`:"尚無本週課表")}
+    ${kpi("急慢性負荷比 ACWR", p.acwr??"-", p.acwr==null?"資料不足":"反映跑量變化，不能單獨預測受傷")}
   </div>
   <div class="card p-5 border-l-4 border-sky-500">
     <div class="font-black text-lg mb-1">🎯 教練總評</div>
     <p class="text-slate-700 leading-relaxed">${esc(a.verdict)}</p>
-    <p class="text-xs text-slate-500 mt-2">VDOT 由近 8 週 ${a.n_samples} 筆「配速 × 心率儲備」推估${a.coros_vo2max? "，並與 COROS VO2max "+a.coros_vo2max+" 加權":""}；HRmax ${a.hrmax} bpm、靜止心率 ${a.hrrest} bpm。12/13 的 10K 測驗會提供最準確的校準。</p>
+    <p class="text-xs text-slate-500 mt-2">VDOT 由近 8 週 ${a.n_samples} 筆「配速 × 心率儲備」推估${a.coros_vo2max? "，並與 COROS VO2max "+a.coros_vo2max+" 加權":""}；HRmax ${a.hrmax} bpm、靜止心率 ${a.hrrest} bpm。模型估計不等於比賽成績。</p>
   </div>
   ${sleepWarn(D.wellness||{})}
   <div class="grid lg:grid-cols-2 gap-5">
-    <div class="space-y-5">
-      ${dayCard(todayDay, cur, true)}
-      ${nextDay && nextDay!==todayDay ? `<div class="text-xs font-bold text-slate-500 -mb-3 ml-1">下一堂課</div>${dayCard(nextDay, cur, false)}`:""}
-    </div>
-    <div class="space-y-5">
-      <div class="card p-5"><div class="font-black mb-2">近 8 週跑量與平均配速</div><canvas id="ch-vol" height="170"></canvas></div>
-      <div class="card p-5"><div class="font-black mb-2">VDOT 近 8 週樣本</div><canvas id="ch-vdot" height="130"></canvas></div>
-    </div>
+    <div class="card p-5"><div class="font-black mb-2">近 ${D.weekly.length} 週跑量與平均配速</div><canvas id="ch-vol" height="170"></canvas></div>
+    <div class="card p-5"><div class="font-black mb-2">VDOT 近 8 週樣本</div><canvas id="ch-vdot" height="170"></canvas></div>
   </div>
   <div class="card p-5" id="vdot-card">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -183,19 +250,19 @@ function renderOverview(){
     <div id="vdot-milestones" class="mt-3"></div>
   </div>
   <div class="grid md:grid-cols-2 gap-5">
-    <div class="card p-5">
-      <div class="font-black mb-3">本週訓練配速表 (VDOT ${cur.vdot_k})</div>
+    ${cur?.paces?`<div class="card p-5">
+      <div class="font-black mb-3">本週參考配速 (VDOT ${cur.vdot_k})</div>
       <table class="w-full text-sm"><tbody>
-        ${[["E 輕鬆", cur.paces.E_slow+" – "+cur.paces.E_fast, "有氧底座、恢復；Z1–Z2"],["M 馬拉松", cur.paces.M, "穩態有氧上緣；長跑末段"],["HMP 半馬目標", cur.hmp, "本週專項配速 (逐週逼近 "+r.goal_A_pace+")"],["T 閾值", cur.paces.T, "乳酸閾值；挪威式 sub-T 上限"],["10K", cur.paces.K10_pace, "10K 配速 / 1000 m 間歇"],["I 間歇", cur.paces.I, "VO2max；跑班 400–1200 m"],["R 反覆", cur.paces.R, "速度/經濟性；200–400 m"]].map(x=>`<tr class="border-b border-slate-100"><td class="py-1.5 font-bold">${x[0]}</td><td class="py-1.5 font-mono text-right text-sky-700 font-bold">${x[1]}</td><td class="py-1.5 text-xs text-slate-500 pl-3">${x[2]}</td></tr>`).join("")}
+        ${[["E 輕鬆", cur.paces.E_slow+" – "+cur.paces.E_fast, "有氧底座、恢復；Z1–Z2"],["M 馬拉松", cur.paces.M, "穩態有氧上緣；長跑末段"],["HMP 半馬", cur.hmp, "依近期能力設定，實際以當日課表為準"],["T 閾值", cur.paces.T, "乳酸閾值；挪威式 sub-T 上限"],["10K", cur.paces.K10_pace, "10K 配速 / 1000 m 間歇"],["I 間歇", cur.paces.I, "VO2max；跑班 400–1200 m"],["R 反覆", cur.paces.R, "速度/經濟性；200–400 m"]].map(x=>`<tr class="border-b border-slate-100"><td class="py-1.5 font-bold">${x[0]}</td><td class="py-1.5 font-mono text-right text-sky-700 font-bold">${x[1]}</td><td class="py-1.5 text-xs text-slate-500 pl-3">${x[2]}</td></tr>`).join("")}
       </tbody></table>
-    </div>
+    </div>`:""}
     <div class="card p-5">
       <div class="font-black mb-3">心率區間 (HRmax ${a.hrmax})</div>
       <div class="space-y-2">${a.zones.map((z,i)=>`<div class="flex items-center gap-3 text-sm"><div class="w-16 font-bold">${z.name}</div><div class="flex-1 h-3 rounded-full" style="background:${["#94a3b8","#22c55e","#f59e0b","#f97316","#ef4444"][i]};opacity:.85"></div><div class="w-28 text-right font-mono">${z.lo}${i===4?"+":" – "+z.hi} bpm</div></div>`).join("")}</div>
       <div class="text-xs text-slate-500 mt-3">閾值課請以 Z3 上緣～Z4（${Math.round(a.hrmax*0.86)}–${Math.round(a.hrmax*0.91)}）為上限；輕鬆日 < ${Math.round(a.hrmax*0.80)}。</div>
     </div>
   </div>
-  <div class="card p-5"><div class="font-black mb-2">12 週週期總覽</div><canvas id="ch-period" height="110"></canvas></div>`;
+  <div class="card p-5"><div class="font-black mb-2">課表週期總覽</div><canvas id="ch-period" height="110"></canvas></div>`;
 }
 
 function renderOverviewCharts(){
@@ -210,13 +277,13 @@ function renderOverviewCharts(){
   const S = D.athlete.vdot_samples||[];
   mkChart("ch-vdot", {type:"scatter", data:{datasets:[{label:"單次推估 VDOT", data:S.map(s=>({x:s.date, y:s.vdot})), backgroundColor:"#0ea5e9"},
       {label:"採用值", data:S.length? [{x:S[0].date,y:D.athlete.vdot},{x:S[S.length-1].date,y:D.athlete.vdot}]:[], type:"line", borderColor:"#0f172a", borderDash:[6,4], pointRadius:0},
-      {label:"破 90 需求", data:S.length? [{x:S[0].date,y:D.race.goal_B_vdot},{x:S[S.length-1].date,y:D.race.goal_B_vdot}]:[], type:"line", borderColor:"#f59e0b", pointRadius:0},
-      {label:"破 87 需求", data:S.length? [{x:S[0].date,y:D.race.goal_A_vdot},{x:S[S.length-1].date,y:D.race.goal_A_vdot}]:[], type:"line", borderColor:"#ef4444", pointRadius:0}]},
+      {label:"目標 B 需求", data:S.length? [{x:S[0].date,y:D.race.goal_B_vdot},{x:S[S.length-1].date,y:D.race.goal_B_vdot}]:[], type:"line", borderColor:"#f59e0b", pointRadius:0},
+      {label:"目標 A 需求", data:S.length? [{x:S[0].date,y:D.race.goal_A_vdot},{x:S[S.length-1].date,y:D.race.goal_A_vdot}]:[], type:"line", borderColor:"#ef4444", pointRadius:0}]},
     options:{plugins:{legend:{position:"bottom"}}, scales:{x:{type:"category", labels:S.map(s=>s.date)}, y:{title:{display:true,text:"VDOT"}}}}});
   renderVdotChart();
-  const PW = D.plan.weeks;
+  const PW = D.plan?.weeks || [];
   const phaseColor = {build:"#3b82f6", absorb:"#94a3b8", specific:"#f97316", test:"#a855f7", peak:"#ef4444", taper:"#22c55e", race:"#f59e0b"};
-  mkChart("ch-period", {type:"bar", data:{labels:PW.map(w=>`W${w.k} ${w.label.split(" ~ ")[0]}${w.phase.startsWith("賽週")?" 🏁":""}`), datasets:[{label:"目標跑量", data:PW.map(w=>w.target_km), backgroundColor:PW.map(w=>phaseColor[w.phase_key]||"#999")},{label:"實際", data:PW.map(w=>w.actual_km||null), type:"line", borderColor:"#0f172a", pointBackgroundColor:"#0f172a"}]},
+  mkChart("ch-period", {type:"bar", data:{labels:PW.map(w=>`W${w.k} ${(w.label||"").split(" ~ ")[0]}${w.phase?.startsWith("賽週")?" 🏁":""}`), datasets:[{label:"目標跑量", data:PW.map(w=>w.target_km), backgroundColor:PW.map(w=>phaseColor[w.phase_key]||"#999")},{label:"實際", data:PW.map(w=>w.actual_km||null), type:"line", borderColor:"#0f172a", pointBackgroundColor:"#0f172a"}]},
     options:{plugins:{legend:{display:false}, tooltip:{callbacks:{afterLabel:c=>PW[c.dataIndex].phase}}}, scales:{y:{title:{display:true,text:"km / 週"}}}}});
 }
 
@@ -257,7 +324,7 @@ function renderVdotChart(){
     scales:{x:{type:"linear", min:xmin, max:xmax, ticks:{callback:v=>dayStr(v), maxTicksLimit:12}, title:{display:true,text:"日期"}}, y:{min:ymin, max:ymax, title:{display:true,text:"VDOT"}}}}});
   const eq = v => ["5K","10K","半馬","全馬"].map(k=>fmtTime(raceTimeFor(v, MILESTONES[k].d)));
   $("#vdot-milestones").innerHTML = `<div class="overflow-x-auto scrollbar-thin"><table class="w-full text-xs"><thead><tr class="text-slate-500 border-b"><th class="text-left py-1">${vdotDist} 達標點</th><th class="text-right">需要 VDOT</th><th class="text-right">與目前 (${cur}) 差距</th><th class="text-right">等值 5K</th><th class="text-right">等值 10K</th><th class="text-right">等值半馬</th><th class="text-right">等值全馬</th><th class="text-left pl-3">狀態</th></tr></thead><tbody>
-    ${lines.slice().reverse().map(l=>{const gap=l.vdot-cur; const e=eq(l.vdot); return `<tr class="border-b border-slate-100 ${Math.abs(gap)<0.6?"bg-emerald-50":""}"><td class="py-1 font-bold font-mono">${l.t}</td><td class="text-right font-mono">${l.vdot.toFixed(1)}</td><td class="text-right font-mono ${gap<=0?"text-emerald-600":"text-rose-600"}">${gap>0?"+":""}${gap.toFixed(1)}</td><td class="text-right font-mono">${e[0]}</td><td class="text-right font-mono">${e[1]}</td><td class="text-right font-mono">${e[2]}</td><td class="text-right font-mono">${e[3]}</td><td class="pl-3 text-slate-500">${gap<=0?"✅ 目前實力已達":gap<=1?"🟡 再 +"+gap.toFixed(1)+"（約 4–6 週）":gap<=2.5?"🔶 再 +"+gap.toFixed(1)+"（2–3 個月）":"⬜ 長期目標"}</td></tr>`;}).join("")}
+    ${lines.slice().reverse().map(l=>{const gap=l.vdot-cur; const e=eq(l.vdot); return `<tr class="border-b border-slate-100 ${Math.abs(gap)<0.6?"bg-emerald-50":""}"><td class="py-1 font-bold font-mono">${l.t}</td><td class="text-right font-mono">${l.vdot.toFixed(1)}</td><td class="text-right font-mono ${gap<=0?"text-emerald-600":"text-rose-600"}">${gap>0?"+":""}${gap.toFixed(1)}</td><td class="text-right font-mono">${e[0]}</td><td class="text-right font-mono">${e[1]}</td><td class="text-right font-mono">${e[2]}</td><td class="text-right font-mono">${e[3]}</td><td class="pl-3 text-slate-500">${gap<=0?"推估已達":"尚差 "+gap.toFixed(1)+" VDOT"}</td></tr>`;}).join("")}
   </tbody></table></div>`;
 }
 
@@ -273,22 +340,28 @@ function readinessHTML(rd){
     ${rd.advice?`<div class="mt-1 font-bold">→ ${esc(rd.advice)}</div>`:""}
     <div class="mt-1 text-[11px] opacity-70">依你自己前幾天的基準自動判定；手錶資料上傳後，下次同步會更新。門檻說明見「訓練方法論」。</div></div>`;
 }
-function dayCard(day, week, big){
-  const s = day.session, st = STATUS[day.status]||["",""];
-  const color = TYPE_COLOR[s.type]||"#cbd5e1";
-  const actual = (day.actual||[]).map(a=>`<div class="mt-2 text-xs bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-2 cursor-pointer hover:bg-slate-100" onclick="openWorkout('${a.labelId}')"><span class="badge" style="background:${TYPE_COLOR[a.type]}22;color:${TYPE_COLOR[a.type]}">${a.indoor?"🏠":"🌳"} 實際 · ${a.type_label}</span><span>${a.distance_km} km · ${a.pace}/km · ${a.avg_hr||"-"} bpm</span><span class="text-sky-600 font-bold ml-auto">查看 →</span></div>`).join("");
-  const body = `
+function workoutButton(w, label, id){
+  return `<button type="button" id="${esc(id)}" aria-haspopup="dialog" data-workout="${esc(w.labelId)}" onclick="openWorkout(this.dataset.workout)" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-sky-800 text-white text-sm font-bold">${esc(label)}</button>`;
+}
+function dayCard(day, view, heading){
+  const {frozen,pause,title,reason,status} = decision(day,view);
+  const s = day.session, st = STATUS[status]||["",""];
+  const color = pause ? "#e2e8f0" : TYPE_COLOR[s.type]||"#cbd5e1";
+  const changed = !pause && day.original_title && day.original_title!==title;
+  const rd = !frozen && !pause && !view.stale && day.date===view.today ? day.readiness : null;
+  const actual = (day.actual||[]).map(a=>`<div class="mt-2 text-xs bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-2"><span class="font-bold">實際 · ${esc(a.type_label)}</span><span>${a.distance_km} km · ${a.pace}/km · ${a.avg_hr||"-"} bpm</span>${workoutButton(a,"回饋與詳情",`${heading?"overview":"plan"}-${a.labelId}`)}</div>`).join("");
+  const body = frozen || pause || !(s.main || s.purpose || s.notes?.length) ? "" : `
     <dl class="kv mt-3">
-      <dt>練習重點</dt><dd class="font-bold">${esc(s.purpose)}</dd>
+      ${s.purpose?`<dt>練習重點</dt><dd class="font-bold">${esc(s.purpose)}</dd>`:""}
       ${s.warmup?`<dt>熱身</dt><dd>${esc(s.warmup)}</dd>`:""}
-      <dt>主課表</dt><dd>${esc(s.main)}</dd>
+      ${s.main?`<dt>主課表</dt><dd>${esc(s.main)}</dd>`:""}
       ${s.rest?`<dt>組間休息</dt><dd>${restBadge(s.rest)} ${esc(s.rest)}</dd>`:""}
       ${s.cooldown?`<dt>收操</dt><dd>${esc(s.cooldown)}</dd>`:""}
       ${s.target_pace?`<dt>目標配速</dt><dd class="font-mono text-sky-700 font-bold">${esc(s.target_pace)}</dd>`:""}
       ${s.target_hr?`<dt>目標心率</dt><dd class="font-mono">${esc(s.target_hr)}</dd>`:""}
       ${s.method?`<dt>方法來源</dt><dd><span class="badge bg-violet-100 text-violet-700">${esc(s.method)}</span></dd>`:""}
     </dl>
-    ${s.challenge?`<div class="mt-3 rounded-xl border border-orange-200 overflow-hidden text-xs">
+    ${s.challenge && day.date===view.today && rd?.level==="green"?`<div class="mt-3 rounded-xl border border-orange-200 overflow-hidden text-xs">
       <div class="flex">
         <div class="flex-1 px-3 py-1.5 bg-slate-100 font-bold text-slate-600">🟢 標準版（上方內容）</div>
         <div class="flex-1 px-3 py-1.5 bg-orange-50 font-bold text-orange-700">🔥 挑戰版（狀態好時可選）</div>
@@ -301,60 +374,141 @@ function dayCard(day, week, big){
       </div></div>`:""}
     ${s.notes&&s.notes.length?`<div class="mt-3 text-xs"><div class="font-bold text-slate-600 mb-1">📝 注意事項</div><ul class="list-disc pl-4 space-y-0.5 text-slate-600">${s.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></div>`:""}
     ${s.cautions&&s.cautions.length?`<div class="mt-2 text-xs"><div class="font-bold text-rose-600 mb-1">⚠️ 警示</div><ul class="list-disc pl-4 space-y-0.5 text-rose-700">${s.cautions.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></div>`:""}`;
-  return `<div class="card stripe p-4 ${big?"":"text-sm"}" style="border-color:${color}">
-    <div class="flex items-start justify-between gap-2">
-      <div><div class="text-xs text-slate-500 font-bold">${day.date.slice(5).replace("-","/")} ${day.weekday}${day.override?' <span class="badge bg-fuchsia-100 text-fuchsia-700">教練調整</span>':""}</div>
-      <div class="font-black ${big?"text-xl":"text-base"} mt-0.5">${esc(s.title)}</div></div>
-      <div class="text-right shrink-0">${st[0]?`<span class="badge ${st[1]}">${st[0]}</span>`:""}<div class="text-xs text-slate-500 mt-1">${s.est_km? s.est_km+" km":""}</div></div>
+  return `<div class="card stripe p-4 text-sm min-w-0 break-words" style="border-color:${color}">
+    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600 font-bold">
+      ${heading && heading!=="今天"?`<span class="text-sky-800">${heading}</span>`:""}<time datetime="${day.date}">${shortDate(day.date)} ${esc(day.weekday)}</time>
+      ${pause?'<span class="badge bg-rose-100 text-rose-800">本機調整</span>':changed || day.override?'<span class="badge bg-fuchsia-100 text-fuchsia-800">教練調整</span>':""}
+      ${st[0]?`<span class="badge ${st[1]}">${st[0]}</span>`:""}${!pause && s.est_km?`<span class="ml-auto">${frozen?"原定":"預計"} ${s.est_km} km</span>`:""}
     </div>
-    ${day.readiness && !(day.actual||[]).length ? readinessHTML(day.readiness) : ""}
-    ${big? body : `<details class="mt-1"><summary class="text-xs text-sky-600 font-bold">展開完整內容 ▾</summary>${body}</details>`}
+    ${changed?`<div class="mt-2 text-xs text-slate-600">原課表：<s>${esc(day.original_title)}</s></div>`:""}
+    <h3 class="font-black ${heading?"text-xl":"text-base"} mt-1">${status==="today_done"?"今日已跑 · 原定 ":frozen?"當日課表：":changed?"調整為：":""}${esc(title)}</h3>
+    ${reason?`<p class="leading-relaxed mt-2 text-slate-700"><b>${frozen?"紀錄":"考量"}：</b>${esc(reason)}</p>`:""}
+    ${readinessHTML(rd)}
+    ${body?`<details class="mt-2"><summary class="text-sm text-sky-800 font-bold py-1">查看完整課表 ▾</summary>${body}</details>`:""}
     ${actual}
   </div>`;
 }
 function renderPlan(){
-  const p = D.plan; const weeks = p.weeks.slice(0,8);
+  const p = D.plan || {}, view = coachView(), weeks = view.weeks;
   $("#tab-plan").innerHTML = `
-  <div class="card p-5"><div class="flex flex-wrap gap-4 items-center justify-between"><div><div class="font-black text-lg">接下來 8 週課表</div><div class="text-sm text-slate-600">跑量基準 ${p.base_km} km/週（近 3 週實際）→ 巔峰 ${p.peak_km} km；長跑日：${p.long_day}；品質課：${p.long_day==="週六"?"週一閾值 / 週三跑班 / 週六長跑":"週三跑班 / 週五閾值 / 週日長跑"}。每次同步後自動重排，課表隨你的實際執行調整。</div></div>
+  <div class="card p-5"><div class="flex flex-wrap gap-4 items-center justify-between"><div><h2 class="font-black text-lg">${weeks.length?`訓練課表 · ${weeks.length} 週`:"暫無訓練課表"}</h2>
+    <p class="text-sm text-slate-600">${p.base_km?`跑量基準 ${p.base_km} km/週 · 巔峰 ${p.peak_km} km。`:""}週跑量為同步時的計畫，實際安排以每日卡片為準。</p>
+    ${view.stale?`<p class="text-amber-800 text-sm">課表更新於 ${esc(D.generated_at)}，尚未同步今天的狀態。</p>`:""}
+    ${view.warning?`<p class="text-rose-800 font-bold text-sm">本機回饋優先 · ${esc(view.warning)}</p>`:""}</div>
   <div class="flex gap-2 text-xs flex-wrap">${Object.entries(TYPE_LABEL).filter(([k])=>["easy","recovery","tempo","interval","long","race","rest"].includes(k)).map(([k,v])=>`<span class="badge" style="background:${TYPE_COLOR[k]}22;color:${k==="rest"?"#64748b":TYPE_COLOR[k]}">■ ${v}</span>`).join("")}</div></div></div>
   ${weeks.map(w=>`
-  <div class="card p-5 ${w.is_current?"ring-2 ring-orange-400":""}">
+  <div class="card p-5 ${w===view.current?"ring-2 ring-orange-400":""}">
     <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
-      <div><div class="text-xs font-bold text-slate-500">第 ${w.k} 週 · ${w.label}${w.is_current?' <span class="badge bg-orange-100 text-orange-700">本週</span>':""}</div>
+      <div><div class="text-xs font-bold text-slate-500">第 ${w.k??w.index??weeks.indexOf(w)+1} 週 · ${esc(w.label)}${w===view.current?' <span class="badge bg-orange-100 text-orange-700">本週</span>':""}</div>
         <div class="font-black text-lg">${esc(w.phase)}</div>
-        <div class="text-sm text-slate-600 mt-0.5">${esc(w.focus||"")}</div></div>
-      <div class="text-right text-sm"><div><span class="text-slate-500">目標</span> <b>${w.target_km} km</b> · <span class="text-slate-500">計畫</span> <b>${w.planned_km} km</b>${w.actual_km?` · <span class="text-slate-500">實際</span> <b class="text-emerald-600">${w.actual_km} km</b>`:""}</div>
-        <div class="text-xs text-slate-500 mt-1">本週 HMP <b class="font-mono text-sky-700">${w.hmp}</b> · T ${w.paces.T} · I ${w.paces.I} · E ${w.paces.E_slow}–${w.paces.E_fast}</div></div>
+        <div class="text-sm text-slate-600 mt-0.5">${view.warning || view.stale ? "" : esc(w.focus)}</div></div>
+      <div class="text-right text-sm"><div><span class="text-slate-500">目標</span> <b>${w.target_km??"-"} km</b> · <span class="text-slate-500">原計畫</span> <b>${w.planned_km??"-"} km</b>${w.actual_km?` · <span class="text-slate-500">實際</span> <b class="text-emerald-600">${w.actual_km} km</b>`:""}</div>
+        ${w.paces?`<div class="text-xs text-slate-500 mt-1">參考配速 HMP <b class="font-mono text-sky-700">${w.hmp}</b> · T ${w.paces.T} · I ${w.paces.I} · E ${w.paces.E_slow}–${w.paces.E_fast}</div>`:""}</div>
     </div>
-    ${w.adjustments&&w.adjustments.length?`<div class="mb-3 text-sm bg-amber-50 border border-amber-200 rounded-xl p-3"><b>🤖 自動調整：</b><ul class="list-disc pl-5">${w.adjustments.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
-    ${w.note?`<div class="mb-3 text-sm bg-fuchsia-50 border border-fuchsia-200 rounded-xl p-3"><b>🧑‍🏫 教練備註：</b>${esc(w.note)}</div>`:""}
-    <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">${w.days.map(d=>dayCard(d,w,false)).join("")}</div>
+    ${!view.warning && !view.stale && w.adjustments?.length?`<div class="mb-3 text-sm bg-amber-50 border border-amber-200 rounded-xl p-3"><b>🤖 自動調整：</b><ul class="list-disc pl-5">${w.adjustments.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
+    ${w.note && !view.warning?`<details class="mb-3 text-sm bg-slate-50 rounded-xl p-3"><summary class="font-bold text-slate-700">同步時的週備註（非當日指示） ▾</summary><p class="mt-2">${esc(w.note)}</p></details>`:""}
+    <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">${w.days.map(d=>dayCard(d,view)).join("")}</div>
   </div>`).join("")}`;
 }
 
+// ------------------------------------------------------------ local post-run feedback
+const feedbackFields = {
+  rpe:["自覺強度 RPE",["1 很輕鬆","2","3","4","5 中等","6","7","8","9 很吃力","10 全力"]],
+  legs:["腿部感受",["輕快","一般","非常沉重"]],
+  pain:["疼痛",["無痛","有些疼痛","明顯疼痛"]],
+  energy:["精力",["充足","一般","耗盡"]]
+};
+const feedbackKey = w => `hm_run_feedback:${w.labelId}`;
+function feedbackFor(w){
+  try{
+    const entry = JSON.parse(localStorage.getItem(feedbackKey(w)));
+    return Object.entries(feedbackFields).every(([key,[,values]])=>values.includes(entry?.[key])) ? entry : null;
+  }catch{ return null; }
+}
+function recentFeedback(today){
+  let fatigue = "";
+  for(const w of D.workouts){
+    const age = dayNum(today)-dayNum(w.date);
+    if(age<0 || age>2) continue;
+    const f = feedbackFor(w);
+    if(!f) continue;
+    if(f.pain!=="無痛") return `${shortDate(w.date)} 回報${f.pain}。先休息，暫停跑步；如果疼痛持續、加重或影響走路，請就醫評估。`;
+    if(!fatigue && (parseInt(f.rpe,10)>=9 || f.legs==="非常沉重" || f.energy==="耗盡")){
+      fatigue = `${shortDate(w.date)} 回報負荷高（RPE ${f.rpe}、腿部${f.legs}、精力${f.energy}）。先休息，暫停跑步；待疲勞緩解後重新評估，不追補里程。`;
+    }
+  }
+  return fatigue;
+}
+function feedbackForm(w){
+  const f = feedbackFor(w);
+  return `<form class="bg-slate-50 rounded-xl p-4 mt-4" onsubmit="event.preventDefault();saveFeedback(this)">
+    <fieldset><legend class="font-black">跑後回饋</legend>
+      <p class="mt-1 text-xs leading-relaxed text-slate-600">只儲存在這個瀏覽器，不會上傳或同步。近三天的紀錄若有疼痛、RPE ≥ 9、雙腿非常沉重或精力耗盡，會優先調整今天及下一天的建議。</p>
+      <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3">${Object.entries(feedbackFields).map(([key,[label,values]])=>`<div>
+        <label class="text-sm font-bold" for="run-${key}">${label}</label>
+        <select class="mt-1 block w-full rounded-lg border border-slate-400 bg-white p-2" id="run-${key}" name="${key}" required>
+          <option value="">請選擇</option>${values.map(value=>`<option ${f?.[key]===value?"selected":""}>${value}</option>`).join("")}
+        </select></div>`).join("")}</div>
+    </fieldset>
+    <div class="flex flex-wrap items-center gap-3 mt-3 text-sm font-bold">
+      <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-sky-800 text-white rounded-lg">儲存回饋</button>
+      ${f?'<button type="button" class="px-3 py-2 text-rose-800" onclick="saveFeedback(this.form,true)">刪除此筆回饋</button>':""}
+    </div></form>`;
+}
+let modalWorkout, modalTrigger;
+function saveFeedback(form, remove=false){
+  const w = modalWorkout, status = $("#feedback-status");
+  if(remove && !window.confirm("刪除這次跑步在此瀏覽器的回饋？")) return;
+  try{
+    if(remove) localStorage.removeItem(feedbackKey(w));
+    else {
+      const entry = Object.fromEntries(Object.keys(feedbackFields).map(key=>[key,form.elements[key].value]));
+      localStorage.setItem(feedbackKey(w),JSON.stringify(entry));
+    }
+  }catch{
+    status.textContent = "無法使用本機儲存空間，回饋未更新。請檢查瀏覽器設定。";
+    return;
+  }
+  const view = coachView();
+  $("#modal-feedback").innerHTML = feedbackForm(w);
+  $("#modal-review").innerHTML = reviewHTML(w,view);
+  status.textContent = (remove?"已刪除此筆回饋。":"已儲存至本機。") + (view.warning || "目前未因本機回饋調整課表。");
+  status.focus();
+  renderOverview(); renderPlan(); renderHistory(); renderOverviewCharts();
+}
+
 // ------------------------------------------------------------ history
+function reviewHTML(w,view){
+  const debrief = w.debrief || [];
+  const current = debrief.length && w.next_step && !view.stale && view.now;
+  const historical = [w.evaluation,w.coach_next,!current && w.next_step].filter(Boolean);
+  return `<div class="mt-3 text-sm leading-relaxed">
+    ${debrief.length?`<dl class="space-y-1">${debrief.map(item=>`<div><dt class="inline font-bold">${esc(item.label)}：</dt><dd class="inline text-slate-700">${esc(item.text)}</dd></div>`).join("")}</dl>`:""}
+    ${current?`<p class="mt-2 p-3 rounded-lg ${view.warning?"bg-rose-50 text-rose-900":"bg-sky-50 text-sky-900"}"><b>下一步：</b>${esc(view.warning || w.next_step)}</p>`:""}
+    ${historical.length?`<details class="mt-2 text-xs text-slate-600"><summary class="font-bold py-1">歷史評語（非目前建議） ▾</summary>${historical.map(text=>`<p class="mt-1 leading-relaxed">${esc(text)}</p>`).join("")}</details>`:""}
+  </div>`;
+}
 let histFilter = "all";
 function renderHistory(){
-  const ws = D.workouts;
+  const ws = D.workouts, view = coachView();
   const chips = [["all","全部"],["outdoor","🌳 戶外"],["indoor","🏠 室內"],["quality","🔥 品質課"],["long","🛣 長跑"]].map(([k,v])=>`<button onclick="histFilter='${k}';renderHistory()" class="px-3 py-1.5 rounded-full text-sm font-bold ${histFilter===k?"bg-slate-900 text-white":"bg-white text-slate-600 border"}">${v}</button>`).join("");
   const list = ws.filter(w=> histFilter==="all" || (histFilter==="outdoor"&&!w.indoor) || (histFilter==="indoor"&&w.indoor) || (histFilter==="quality"&&["tempo","interval","race"].includes(w.type)) || (histFilter==="long"&&["long","progression"].includes(w.type)));
   const nOut = ws.filter(w=>!w.indoor).length, nIn = ws.length-nOut;
   $("#tab-history").innerHTML = `
-  <div class="card p-4 flex flex-wrap items-center gap-2 justify-between"><div class="flex gap-2 flex-wrap">${chips}</div><div class="text-xs text-slate-500">最近 20 次（更早的紀錄請到「週統計」分頁最下方的「📚 過往紀錄」）：戶外 ${nOut} · 室內 ${nIn} · 平均 ${stars(Math.round(ws.reduce((a,w)=>a+w.stars,0)/Math.max(1,ws.length)))}</div></div>
+  <div class="card p-4 flex flex-wrap items-center gap-2 justify-between"><div class="flex gap-2 flex-wrap">${chips}</div><div class="text-xs text-slate-500">最近 ${ws.length} 次（更早的紀錄請到「週統計」分頁最下方的「📚 過往紀錄」）：戶外 ${nOut} · 室內 ${nIn} · 平均 ${stars(Math.round(ws.reduce((a,w)=>a+w.stars,0)/Math.max(1,ws.length)))}</div></div>
   <div class="space-y-3">${list.map((w,i)=>`
     <div class="card stripe p-4" style="border-color:${w.type_color}">
       <div class="flex flex-wrap items-start gap-3">
         <div class="w-16 shrink-0 text-center"><div class="text-2xl font-black">${w.date.slice(8)}</div><div class="text-xs text-slate-500">${w.date.slice(0,7)}<br>${w.weekday}</div></div>
-        <div class="flex-1 min-w-[240px]">
-          <div class="flex flex-wrap items-center gap-2"><span class="badge" style="background:${w.type_color}22;color:${w.type_color}">${w.type_label}</span><span class="badge ${w.indoor?"bg-slate-100 text-slate-600":"bg-emerald-50 text-emerald-700"}">${w.indoor?"🏠 室內跑步機":"🌳 "+esc(w.location||"戶外")}</span>${w.planned?`<span class="badge ${STATUS[w.planned.match]?STATUS[w.planned.match][1]:""}">課表：${esc(w.planned.title)} ${w.planned.match==="hit"?"✅":w.planned.match==="partial"?"🟡":"🔁"}</span>`:""}${w.coach_override?'<span class="badge bg-fuchsia-100 text-fuchsia-700">教練覆核</span>':""}</div>
+        <div class="basis-full md:basis-60 flex-1 min-w-0 break-words">
+          <div class="flex flex-wrap items-center gap-2"><span class="badge" style="background:${w.type_color}22;color:${w.type_color}">${w.type_label}</span><span class="badge ${w.indoor?"bg-slate-100 text-slate-600":"bg-emerald-50 text-emerald-700"}">${w.indoor?"🏠 室內跑步機":"🌳 "+esc(w.location||"戶外")}</span>${w.planned?`<span class="badge ${STATUS[w.planned.match]?STATUS[w.planned.match][1]:""}">課表：${esc(w.planned.title)} ${STATUS[w.planned.match]?.[0]||""}</span>`:""}${w.coach_override?'<span class="badge bg-fuchsia-100 text-fuchsia-700">教練覆核</span>':""}</div>
           <div class="font-black text-lg mt-1">${esc(w.summary)}</div>
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 mt-1 font-mono">
             <span>📏 ${w.distance_km} km</span><span>⏱ ${fmtTime(w.duration_s)}</span><span>⚡ ${fmtPace(w.pace_s)}/km</span><span>❤️ ${w.avg_hr||"-"}${w.max_hr?"/"+Math.round(w.max_hr):""} bpm</span>${w.cadence?`<span>👣 ${Math.round(w.cadence)} spm</span>`:""}${w.stride_m?`<span>↔ ${w.stride_m.toFixed(2)} m</span>`:""}${w.elev_gain?`<span>⛰ +${Math.round(w.elev_gain)} m</span>`:""}${w.training_load?`<span>📊 TL ${Math.round(w.training_load)}</span>`:""}
           </div>
-          <div class="mt-2 text-sm text-slate-700 leading-relaxed">${esc(w.evaluation)}</div>
-          ${w.next_step?`<div class="mt-1 text-xs text-sky-700"><b>下一步：</b>${esc(w.next_step)}</div>`:""}
+          ${reviewHTML(w,view)}
         </div>
-        <div class="text-right shrink-0"><div>${stars(w.stars)}</div><button onclick="openWorkout('${w.labelId}')" class="mt-2 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">📈 路線 / 圖表</button></div>
+        <div class="text-right shrink-0 space-y-2"><div>${stars(w.stars)}</div>${workoutButton(w,`${feedbackFor(w)?"已填回饋":"跑後回饋"} · 路線 / 圖表`,`history-${w.labelId}`)}</div>
       </div>
     </div>`).join("")}</div>`;
 }
@@ -478,7 +632,7 @@ function archWeekCard(i){
       ${ws.map(x=>`<tr class="border-b border-slate-100 align-top">
         <td class="py-1.5 whitespace-nowrap font-bold">${x.date.slice(5).replace("-","/")} <span class="text-slate-400 font-normal text-xs">${x.weekday||""}</span><div class="text-[10px] text-slate-400 font-normal font-mono">${(x.start_local||"").slice(11)}</div></td>
         <td class="py-1.5 whitespace-nowrap"><span class="badge" style="background:${x.type_color}22;color:${x.type==="strides"?"#64748b":x.type_color}">${x.type_label}</span><div class="text-[10px] text-slate-500 mt-0.5">${x.indoor ? "🏠 室內" : "🌳 "+esc(x.location||"戶外")}</div></td>
-        <td class="py-1.5 min-w-[230px]"><details><summary><span class="font-bold text-slate-800">${esc(x.title ? x.title+"｜" : "")}${esc(x.summary)}</span>${x.coach_override ? ' <span class="badge bg-fuchsia-100 text-fuchsia-700">教練覆核</span>' : ""} <span class="text-sky-600 text-xs whitespace-nowrap">評語 ▾</span></summary><div class="text-xs text-slate-600 leading-relaxed mt-1">${esc(x.evaluation)}${x.next_step ? `<div class="mt-1 text-sky-700"><b>下一步：</b>${esc(x.next_step)}</div>` : ""}</div></details></td>
+        <td class="py-1.5 min-w-[230px]"><details><summary><span class="font-bold text-slate-800">${esc(x.title ? x.title+"｜" : "")}${esc(x.summary)}</span>${x.coach_override ? ' <span class="badge bg-fuchsia-100 text-fuchsia-700">教練覆核</span>' : ""} <span class="text-sky-600 text-xs whitespace-nowrap">歷史評語 ▾</span></summary><div class="text-xs text-slate-600 leading-relaxed mt-1">${esc(x.evaluation)}${x.next_step ? `<div class="mt-1"><b>當時建議：</b>${esc(x.next_step)}</div>` : ""}</div></details></td>
         <td class="py-1.5 text-right font-mono font-bold">${x.distance_km ?? "-"}</td><td class="py-1.5 text-right font-mono">${fmtTime(x.duration_s)}</td><td class="py-1.5 text-right font-mono font-bold">${fmtPace(x.pace_s)}</td><td class="py-1.5 text-right font-mono whitespace-nowrap">${x.avg_hr||"-"}${x.max_hr ? "/"+Math.round(x.max_hr) : ""}</td><td class="py-1.5 text-right font-mono">${x.cadence ? Math.round(x.cadence) : "-"}</td><td class="py-1.5 text-right font-mono">${x.training_load ? Math.round(x.training_load) : "-"}</td><td class="py-1.5 text-right whitespace-nowrap text-xs">${stars(x.stars||0)}</td>
         <td class="py-1.5 text-right">${x.detail ? `<button onclick="openArchWorkout('${x.labelId}')" class="px-2 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold whitespace-nowrap">📈 路線/圖表</button>` : `<button onclick="openArchWorkout('${x.labelId}')" class="px-2 py-1 rounded-lg border text-slate-500 text-[11px] font-bold whitespace-nowrap" title="逐秒資料 (FIT) 尚未回補，僅有摘要">摘要</button>`}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
@@ -498,21 +652,26 @@ function openArchWorkout(id){
 
 function openWorkout(id, wArg, stArg){
   const w = wArg || D.workouts.find(x=>x.labelId===id); if(!w) return;
+  modalWorkout = w;
+  modalTrigger = document.activeElement;
   const st = wArg ? stArg : D.streams[id];
   const zt = w.zone_time||[0,0,0,0,0], ztot = zt.reduce((a,b)=>a+b,0)||1;
   const laps = (st&&st.laps||[]).filter(l=>l.dist_m>50);
   $("#modal-body").innerHTML = `
     <div class="flex items-start justify-between gap-3">
-      <div><div class="text-xs text-slate-500 font-bold">${w.date} ${w.weekday} · ${w.indoor?"🏠 室內跑步機":"🌳 "+esc(w.location||"戶外")}</div><div class="text-2xl font-black">${esc(w.summary)}</div><div class="mt-1">${stars(w.stars)} <span class="badge ml-2" style="background:${w.type_color}22;color:${w.type_color}">${w.type_label}</span></div></div>
-      <button onclick="closeModal()" class="text-slate-400 hover:text-slate-900 text-2xl leading-none">✕</button>
+      <div><div class="text-xs text-slate-500 font-bold">${w.date} ${esc(w.weekday)} · ${w.indoor?"🏠 室內跑步機":"🌳 "+esc(w.location||"戶外")}</div><h2 id="workout-heading" class="text-2xl font-black">${esc(w.summary)}</h2><div class="mt-1">${stars(w.stars)} <span class="badge ml-2" style="background:${w.type_color}22;color:${w.type_color}">${w.type_label}</span></div></div>
+      <button type="button" autofocus aria-label="關閉跑步詳情" onclick="closeModal()" class="p-2 text-slate-600 hover:text-slate-900 text-2xl leading-none">✕</button>
     </div>
+    <div id="modal-feedback">${feedbackForm(w)}</div>
+    <p id="feedback-status" role="status" tabindex="-1" class="text-sm font-bold text-sky-800 mt-2"></p>
+    <div id="modal-review">${reviewHTML(w,coachView())}</div>
     <div class="grid grid-cols-3 md:grid-cols-6 gap-2 mt-4 text-center">
       ${[["距離",w.distance_km+" km"],["時間",fmtTime(w.duration_s)],["配速",fmtPace(w.pace_s)+"/km"],["平均/最高心率",(w.avg_hr||"-")+" / "+(w.max_hr?Math.round(w.max_hr):"-")],["步頻",w.cadence?Math.round(w.cadence)+" spm":"-"],["步幅",w.stride_m?w.stride_m.toFixed(2)+" m":"-"],["功率",w.power?Math.round(w.power)+" W":"-"],["爬升",w.elev_gain!=null?"+"+Math.round(w.elev_gain)+" m":"-"],["訓練負荷",w.training_load?Math.round(w.training_load):"-"],["有氧/無氧 TE",w.aerobic_te?w.aerobic_te+" / "+w.anaerobic_te:"-"],["心率漂移",w.drift_pct!=null?w.drift_pct+"%":"-"],["前/後半配速",w.half_pace?fmtPace(w.half_pace[0])+" / "+fmtPace(w.half_pace[1]):"-"]].map(x=>`<div class="bg-slate-50 rounded-xl p-2"><div class="text-[10px] text-slate-500">${x[0]}</div><div class="font-bold text-sm">${x[1]}</div></div>`).join("")}
     </div>
     <div class="grid lg:grid-cols-2 gap-4 mt-4">
       <div>${w.has_gps && st && st.route && st.route.length>5 ? '<div id="map"></div>' : '<div class="h-[300px] rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 text-sm">🏠 室內/無 GPS 路線</div>'}</div>
       <div class="card p-3"><div class="text-sm font-bold mb-1">心率區間分布</div>${D.athlete.zones.map((z,i)=>`<div class="flex items-center gap-2 text-xs mb-1"><div class="w-14 font-bold">${z.name.split(" ")[0]}</div><div class="flex-1 bg-slate-100 rounded h-4 overflow-hidden"><div class="h-4" style="width:${pct(zt[i],ztot)}%;background:${["#94a3b8","#22c55e","#f59e0b","#f97316","#ef4444"][i]}"></div></div><div class="w-20 text-right font-mono">${pct(zt[i],ztot)}% · ${fmtTime(zt[i])}</div></div>`).join("")}
-        <div class="text-sm font-bold mt-3 mb-1">教練評語</div><div class="text-sm text-slate-700 leading-relaxed">${esc(w.evaluation)}</div>${w.next_step?`<div class="mt-1 text-xs text-sky-700"><b>下一步：</b>${esc(w.next_step)}</div>`:""}</div>
+      </div>
     </div>
     ${st && st.series && st.series.length>5 ? `
     <div class="mt-4 card p-3"><div class="flex items-center justify-between"><div class="text-sm font-bold">配速 / 心率 / 步頻 / 步幅（依距離）</div><div class="text-xs text-slate-500">點擊圖例可隱藏/顯示</div></div><canvas id="ch-stream" height="120"></canvas></div>
@@ -527,7 +686,7 @@ function openWorkout(id, wArg, stArg){
         </tbody></table><div class="text-[11px] text-slate-500 mt-1">「時間」工作段為移動時間（括號為含暫停的經過時間）；休息段為經過時間。判定：連續快於閾值配速 +6 秒的區段 = 一組；其間的慢跑/走路/停止 = 休息（跑休 = 休息期間持續移動且距離 > 60 m）。圖表上橘色帶 = 組、灰色帶 = 休息。</div></div>`; })() : ""}
     ${laps.length? `<div class="mt-4 card p-3 overflow-x-auto scrollbar-thin"><div class="text-sm font-bold mb-2">分段 (Laps)</div><table class="w-full text-xs font-mono"><thead><tr class="text-slate-500 border-b"><th class="text-left py-1">#</th><th class="text-right">距離</th><th class="text-right">時間</th><th class="text-right">配速</th><th class="text-right">平均心率</th><th class="text-right">最高心率</th><th class="text-right">步頻</th><th class="text-right">步幅</th><th class="text-right">爬升</th></tr></thead><tbody>
       ${laps.map(l=>{const fast = l.pace && l.pace < (w.pace_s||999)-15; return `<tr class="border-b border-slate-100 ${fast?"bg-orange-50":""}"><td class="py-1">${l.i}</td><td class="text-right">${l.dist_m>=950?(l.dist_m/1000).toFixed(2)+" km":l.dist_m+" m"}</td><td class="text-right">${fmtTime(l.time_s)}</td><td class="text-right font-bold">${fmtPace(l.pace)}</td><td class="text-right">${l.avg_hr||"-"}</td><td class="text-right">${l.max_hr||"-"}</td><td class="text-right">${l.cad?Math.round(l.cad):"-"}</td><td class="text-right">${l.sl?(l.sl/1000).toFixed(2):"-"}</td><td class="text-right">${l.asc||0}</td></tr>`}).join("")}</tbody></table></div>`:""}`;
-  $("#modal").classList.remove("hidden"); document.body.style.overflow="hidden";
+  $("#modal").showModal(); $("#modal").scrollTop=0; document.body.style.overflow="hidden";
   setTimeout(()=>{
     if(w.has_gps && st && st.route && st.route.length>5){
       if(map){ map.remove(); map=null; }
@@ -556,8 +715,11 @@ function openWorkout(id, wArg, stArg){
     }
   }, 50);
 }
-function closeModal(){ $("#modal").classList.add("hidden"); document.body.style.overflow=""; }
-document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeModal(); });
+function closeModal(){
+  $("#modal").close(); document.body.style.overflow="";
+  if(modalTrigger?.id && !modalTrigger.isConnected) document.getElementById(modalTrigger.id)?.focus();
+  modalWorkout = modalTrigger = null;
+}
 
 // ------------------------------------------------------------ weekly
 function renderWeekly(){
@@ -612,8 +774,7 @@ function sleepWarn(w){
   const short = s.filter(x=>x.hours<6).length;
   const napN = s.filter(x=>(x.nap||0)>=0.3).length, avgT = s.reduce((a,x)=>a+(x.total||x.hours),0)/s.length;
   const napTxt = napN ? `含補眠的全日平均為 <b>${avgT.toFixed(1)} 小時</b>（${napN} 天有補眠）；補眠能補回一部分，但 HRV 與深層修復主要發生在夜間，所以課表的門檻看的是夜間睡眠。` : "";
-  if(avg>=7) return `<div class="card p-4 border-l-4 border-emerald-500 text-sm">😴 近 ${s.length} 晚平均主睡眠 <b>${avg.toFixed(1)} 小時</b>，恢復條件良好。</div>`;
-  return `<div class="card p-4 border-l-4 border-rose-500 text-sm"><b>😴 睡眠是你目前最大的訓練限制：</b>近 ${s.length} 晚平均主睡眠只有 <b>${avg.toFixed(1)} 小時</b>（其中 ${short} 晚不到 6 小時）。${napTxt}研究顯示睡眠 <6 小時會讓肌肉修復與肝醣回補效率下降 20–30%、受傷風險上升約 1.7 倍。接下來 11 週，把「每晚 7 小時」當成和週跑量一樣重要的 KPI；品質課前一晚睡不足 6 小時時，課表會建議降級為 E 配速。</div>`;
+  return `<div class="card p-4 text-sm">近 ${s.length} 晚平均主睡眠 <b>${avg.toFixed(1)} 小時</b>（其中 ${short} 晚不到 6 小時）。${napTxt}睡眠只是恢復指標之一，仍需配合疲勞與疼痛感受判斷。</div>`;
 }
 function renderWellnessCharts(){
   const w = D.wellness||{};
@@ -930,10 +1091,10 @@ function renderMethod(){
     <dt>跑休</dt><dd>組間以非常慢的慢跑（約 E 配速 +20～30 秒）恢復，不停下來。優點：維持攝氧量在高檔、下一趟更快進入狀態；適合 ≥600 m 的間歇與所有閾值課。</dd>
     <dt>停休</dt><dd>組間站立或走動。適合 ≤400 m 的短間歇、R 配速反覆跑與大步跑，讓每一趟都能維持速度品質。</dd>
     <dt>等時跑休</dt><dd>跑多久就慢跑多久（例：800 m 跑 3:00，就慢跑 3:00）。</dd>
-    <dt>HMP</dt><dd>半馬目標配速。本計畫從目前實力對應的半馬配速逐週逼近 4:07（87 分）；每次新增訓練後重算。</dd>
+    <dt>HMP</dt><dd>半馬專項的參考配速，根據近期能力估算，不等於目標賽事配速。</dd>
     <dt>T / I / R</dt><dd>Daniels 閾值 / 間歇 (VO2max) / 反覆 (速度) 配速。</dd>
     <dt>心率漂移</dt><dd>同一配速下後半段心率上升的幅度（效率衰退）；<5% 表示該配速對你是可持續的，>10% 表示有氧耐力不足或環境/狀態不佳。</dd>
-    <dt>ACWR</dt><dd>急性 (7 天) / 慢性 (28 天平均) 跑量比。0.8–1.3 安全，>1.5 受傷風險顯著上升。</dd>
+    <dt>ACWR</dt><dd>近 7 天跑量與前 4 週平均週跑量的比值。用來觀察跑量變化，不能單獨預測受傷或決定加量。</dd>
   </dl></div>`;
 }
 </script>
